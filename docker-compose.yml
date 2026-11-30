@@ -1,0 +1,130 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - nginx_data:/var/cache/nginx
+    depends_on:
+      api:
+        condition: service_started
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  api:
+    build: ./api
+    container_name: api
+    environment:
+      PORT: 3000
+      DIRECTORY_URL: http://directory:4000
+      STORE_URLS: http://store1:5001,http://store2:5002
+      MAX_UPLOAD_MB: 15
+    volumes:
+      - api_data:/var/lib/haystack-api
+    depends_on:
+      directory:
+        condition: service_started
+      store1:
+        condition: service_started
+      store2:
+        condition: service_started
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  directory:
+    build: ./directory
+    container_name: directory
+    environment:
+      PORT: 4000
+      REDIS_URL: redis://dir-cache:6379
+      DATA_FILE: /data/directory.jsonl
+    volumes:
+      - directory_data:/data
+    depends_on:
+      - dir-cache
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  store1:
+    build: ./store
+    container_name: store1
+    environment:
+      PORT: 5001
+      STORE_ID: store1
+      REDIS_URL: redis://store-cache:6379
+      DATA_DIR: /data
+    volumes:
+      - store1_data:/data
+    depends_on:
+      - store-cache
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  store2:
+    build: ./store
+    container_name: store2
+    environment:
+      PORT: 5002
+      STORE_ID: store2
+      REDIS_URL: redis://store-cache:6379
+      DATA_DIR: /data
+    volumes:
+      - store2_data:/data
+    depends_on:
+      - store-cache
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  dir-cache:
+    image: redis:7-alpine
+    container_name: dir-cache
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    volumes:
+      - dir_cache_data:/data
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  store-cache:
+    image: redis:7-alpine
+    container_name: store-cache
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    volumes:
+      - store_cache_data:/data
+    networks: [haystack_net]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+networks:
+  haystack_net:
+    name: haystack_net
+
+volumes:
+  nginx_data:
+  api_data:
+  directory_data:
+  store1_data:
+  store2_data:
+  dir_cache_data:
+  store_cache_data:
